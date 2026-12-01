@@ -1,0 +1,200 @@
+# =============================================================================
+# OmnIkestrAPIM — TrueNAS SCALE — YAML "zero-config"
+#
+# ÚNICA EDIÇÃO OBRIGATÓRIA: a linha `x-products-path` logo abaixo, apontando
+# para o dataset onde ficam as pastas dos seus anúncios (já existente).
+#
+# Tudo o mais é gerado na primeira subida pelo serviço `init`:
+#   - senha do Postgres, chave de API, segredo de sessão e senha do administrador
+#     (volume `omnikestr_config`, gerados uma única vez e nunca sobrescritos);
+#   - a senha inicial do administrador é impressa UMA vez nos logs do `init`
+#     (docker compose logs init, ou o visualizador de logs do app no TrueNAS).
+#
+# Uso pela shell:   docker compose -f docker/docker-compose.truenas.zero.yml up -d
+# Uso pela UI:      Apps > Discover Apps > ⋮ > Install via YAML > colar este arquivo.
+#
+# ATENÇÃO: não apague o volume `omnikestr_config` sem apagar também
+# `omnikestr_db`. A senha do banco só é definida quando o banco é criado; as
+# duas coisas precisam permanecer juntas.
+#
+# Opcionais (variáveis de ambiente, todas com valor padrão):
+#   OMNIKESTRAPIM_VERSION, OMNIKESTRAPIM_POSTGRES_IMAGE, BIND_IP,
+#   OMNIKESTRAPIM_PORT, OMNIKESTRAPIM_COOKIE_SECURE, FORWARDED_ALLOW_IPS
+# =============================================================================
+name: omnikestr
+
+x-products-path: &products_path /mnt/SEU_POOL/OmnIkestrAPIM-Products   # <-- EDITE AQUI
+
+x-logging: &default_logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  init:
+    image: ghcr.io/walverde/omnikestrapim-backend:${OMNIKESTRAPIM_VERSION:-latest}
+    user: "0:0"
+    restart: "no"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      CONFIG_DIR: /config
+      PRODUCTS_DIR: /products
+    entrypoint: ["python", "-c"]
+    command:
+      - |
+        import os
+        import pathlib
+        import secrets
+
+        cfg = pathlib.Path(os.environ.get("CONFIG_DIR", "/config"))
+        cfg.mkdir(parents=True, exist_ok=True)
+        specs = (
+            ("postgres_password", 32, 0o444),
+            ("api_key", 32, 0o440),
+            ("session_secret", 32, 0o440),
+            ("admin_password", 12, 0o440),
+        )
+        for name, nbytes, mode in specs:
+            path = cfg / name
+            created = (not path.exists()) or path.stat().st_size == 0
+            if created:
+                path.write_text(secrets.token_hex(nbytes), encoding="utf-8")
+            os.chmod(path, mode)
+            if os.geteuid() == 0:
+                os.chown(path, 568, 568)
+            if created and name == "admin_password":
+                print("SENHA INICIAL DO ADMINISTRADOR:", path.read_text(encoding="utf-8"), flush=True)
+
+        prod = pathlib.Path(os.environ.get("PRODUCTS_DIR", "/products"))
+        if prod.is_dir() and os.geteuid() == 0 and prod.stat().st_uid == 0:
+            os.chown(prod, 568, 568)
+        print("init concluido", flush=True)
+    volumes:
+      - omnikestr_config:/config
+      - type: bind
+        source: *products_path
+        target: /products
+        bind:
+          create_host_path: false
+    networks:
+      - omnikestr
+    logging: *default_logging
+
+  db:
+    image: ${OMNIKESTRAPIM_POSTGRES_IMAGE:-postgres:16-alpine}
+    environment:
+      POSTGRES_DB: omnikestr
+      POSTGRES_USER: omnikestr
+      POSTGRES_PASSWORD_FILE: /config/postgres_password
+    volumes:
+      - omnikestr_config:/config:ro
+      - omnikestr_db:/var/lib/postgresql/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omnikestr -d omnikestr"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - omnikestr
+    security_opt:
+      - no-new-privileges:true
+    logging: *default_logging
+
+  backend:
+    image: ghcr.io/walverde/omnikestrapim-backend:${OMNIKESTRAPIM_VERSION:-latest}
+    user: "568:568"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        DB_PASSWORD="$$(cat /config/postgres_password)"
+        export DATABASE_URL="postgresql+psycopg2://omnikestr:$${DB_PASSWORD}@db:5432/omnikestr"
+        exec python -m backend_core.server
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${OMNIKESTRAPIM_PORT:-8000}:8000"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PRODUCTS_ROOT: /data/products
+      PRODUCT_ROOTS: /data/products
+      OMNIKESTRAPIM_API_KEY_FILE: /config/api_key
+      OMNIKESTRAPIM_ADMIN_PASSWORD_FILE: /config/admin_password
+      OMNIKESTRAPIM_SESSION_SECRET_FILE: /config/session_secret
+      OMNIKESTRAPIM_COOKIE_SECURE: "${OMNIKESTRAPIM_COOKIE_SECURE:-false}"
+      UVICORN_PROXY_HEADERS: "true"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    volumes:
+      - omnikestr_config:/config:ro
+      - type: bind
+        source: *products_path
+        target: /data/products
+        bind:
+          create_host_path: false
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - omnikestr
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default_logging
+    tmpfs:
+      - "/tmp:size=268435456"
+
+  watcher:
+    image: ghcr.io/walverde/omnikestrapim-watcher:${OMNIKESTRAPIM_VERSION:-latest}
+    user: "568:568"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      WATCH_DIRS: /data/products
+      BACKEND_URL: http://backend:8000
+      OMNIKESTRAPIM_API_KEY_FILE: /config/api_key
+    volumes:
+      - omnikestr_config:/config:ro
+      - type: bind
+        source: *products_path
+        target: /data/products
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; p='/tmp/watcher-heartbeat'; raise SystemExit(0 if os.path.isfile(p) and time.time()-os.path.getmtime(p)<45 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - omnikestr
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default_logging
+    tmpfs:
+      - "/tmp:size=16777216"
+
+networks:
+  omnikestr:
+    driver: bridge
+
+volumes:
+  omnikestr_config:
+  omnikestr_db:

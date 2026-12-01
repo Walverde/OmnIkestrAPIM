@@ -133,7 +133,7 @@ As versões abaixo organizam prioridades; são propostas de planejamento, não c
 4. [x] Executar integralmente as suítes locais: 54 testes do backend e 8 do watcher aprovados em 26/11/2026; confirmar também a execução na pipeline CI após integração.
 5. [-] Validar mecanismos de proteção do TrueNAS: chave obrigatória, secrets, rede e volume do watcher somente leitura. Compose e configuração resolvida foram verificados localmente em 24/11/2026; falta implantar e testar no host.
 6. [ ] Testar backup e restauração, incluindo consistência do banco e do dataset de produtos, atualização e rollback no TrueNAS.
-7. [-] Disponibilizar instalação inicial no TrueNAS sem secrets pessoais no Compose: script idempotente, Compose parametrizado por `APPS_ROOT`, `BIND_IP` e `OMNIKESTRAPIM_VERSION`, watcher com heartbeat e suporte a `_FILE`, health/liveness separado e scripts de backup/restauração implementados; falta executar em host real.
+7. [-] Disponibilizar instalação inicial no TrueNAS sem secrets pessoais no Compose: script idempotente, Compose parametrizado por `APPS_ROOT`, `BIND_IP` e `OMNIKESTRAPIM_VERSION`, watcher com heartbeat e suporte a `_FILE`, health/liveness separado e scripts de backup/restauração implementados. YAML zero-config com geração inicial de secrets e testes locais passou na validação em 01/12/2026; ainda falta executar em host real.
 8. [-] Separar a integração Mercado Livre em Compose opcional e validar a instalação básica sem arquivos de credential (arquivo opcional criado; validação no host pendente).
 
 #### OmnIkestrAPIM 0.3 — Marketplace confiável
@@ -223,7 +223,7 @@ O detalhamento técnico por etapas A–H abaixo permanece como mapa de implement
 - [-] Validar no TrueNAS o acesso de rede após a implementação de sessão de administrador, chave de serviço e autorização do workspace (Compose limitado ao IP LAN `192.168.100.58`; falta aplicar/verificar HTTPS e regras no roteador/firewall do host e confirmar VPN).
 - [-] Montar o volume de produtos do watcher como somente leitura (configurado no Compose TrueNAS e estado read-write/read-only conferido localmente em 24/11/2026; falta implantar no host e validar observação/notificação, mantendo o backend gravável).
 - [-] Documentar e validar procedimento seguro de atualização: digests e instruções de atualização, backup e rollback registrados no guia em 22/11/2026; ainda falta executar backup/restauração, atualização e rollback no TrueNAS, inclusive verificar compatibilidade das migrações.
-- [-] Bootstrap local Zero-Config e wizard inicial: defaults, seleção persistente, navegação allowlist e testes de limites já estão implementados; falta validar instalação limpa e seleção em volumes montados no TrueNAS.
+- [-] Bootstrap local Zero-Config e wizard inicial: defaults, seleção persistente, navegação allowlist e testes de limites já estão implementados. YAML zero-config e testes locais do bootstrap adicionados em 01/12/2026; falta validar instalação limpa e seleção em volumes montados no TrueNAS.
 
 #### B.4 Modularização do Backend
 - [x] Separar modelos (`backend_core/models.py`), acesso ao banco (`backend_core/database.py`), lógica de catálogo (`backend_core/catalog.py`) e processamento de mídia (`backend_core/media.py`), mantendo `main.py` como alias fino de compatibilidade para `app.py` (concluído em 05/11/2026; alias simplificado e validado em 24/11/2026)

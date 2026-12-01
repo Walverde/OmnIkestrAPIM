@@ -59,6 +59,14 @@ The backend writes application logs as JSON to stdout. Migration `0006_auth_sess
 
 ## TrueNAS SCALE
 
+**Opção A — YAML zero-config (uma edição).** Abra
+`docker/docker-compose.truenas.zero.yml`, troque `/mnt/SEU_POOL/...` pelo caminho
+do dataset de produtos e suba (`docker compose -f docker/docker-compose.truenas.zero.yml up -d`
+ou "Install via YAML" no menu Apps). Senhas, chave de API e segredo de sessão são
+gerados na primeira subida; a senha inicial do administrador aparece uma vez nos
+logs do serviço `init` (`docker compose -f docker/docker-compose.truenas.zero.yml logs init`).
+
+**Opção B — instalador** (datasets ZFS, snapshots no upgrade, backup agendável).
 Para uma instalação piloto, execute a partir do checkout no TrueNAS:
 
 ```bash

@@ -5,8 +5,8 @@ PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 ENV_FILE="${ENV_FILE:-$PROJECT_DIR/docker/.env}"
 source "$PROJECT_DIR/scripts/lib/env.sh"
 
-if [ ! -f "$ENV_FILE" ]; then
-  echo "Arquivo de ambiente não encontrado: $ENV_FILE" >&2
+if [ -z "${BACKUP_DIR:-}" ] && [ -z "$(get_env APPS_ROOT)" ]; then
+  echo "APPS_ROOT não encontrado em $ENV_FILE: informe BACKUP_DIR (ex.: BACKUP_DIR=/mnt/pool/backups)." >&2
   exit 1
 fi
 

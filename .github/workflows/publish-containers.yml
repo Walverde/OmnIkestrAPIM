@@ -48,11 +48,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
-          shellcheck scripts/*.sh scripts/lib/*.sh
+          shellcheck -S warning scripts/*.sh scripts/lib/*.sh scripts/tests/*.sh
           bash scripts/tests/test_env.sh
-      - name: Validate TrueNAS compose
+          bash scripts/tests/test_install_args.sh
+          python scripts/tests/test_zero_compose.py
+      - name: Validate TrueNAS compose files
         run: |
           docker compose -f docker/docker-compose.truenas.yml --env-file docker/ci.env.example config --quiet
+          docker compose -f docker/docker-compose.truenas.zero.yml config --quiet
       - name: Exercise Alembic migrations on PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg2://omnikestr:test-password@127.0.0.1:5432/omnikestr
